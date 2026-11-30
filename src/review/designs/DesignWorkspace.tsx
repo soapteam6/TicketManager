@@ -26,6 +26,7 @@ const areas = [
   { id: 'help', label: 'Help', icon: 'help' },
 ] as const;
 type Area = typeof areas[number]['id'];
+const themePreferenceKey = 'ais-ticket-concierge:herbert-green';
 
 export function DesignWorkspace({ onRefresh, onPersona }: {
   onRefresh: () => Promise<boolean>;
@@ -36,6 +37,13 @@ export function DesignWorkspace({ onRefresh, onPersona }: {
   const admin = snapshot.persona.role === 'coordinator';
   const [area, setArea] = useState<Area>(admin ? 'requests' : 'inventory');
   const [gameId, setGameId] = useState('');
+  const [herbertGreen, setHerbertGreen] = useState(() => {
+    try {
+      return window.localStorage.getItem(themePreferenceKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [refreshState, setRefreshState] = useState<'idle' | 'refreshing' | 'updated'>('idle');
   useEffect(() => {
     if (refreshState !== 'updated') return;
@@ -47,15 +55,26 @@ export function DesignWorkspace({ onRefresh, onPersona }: {
   const visibleAreas = areas.filter(a => permitted(a.id));
   const pending = snapshot.requests.filter(r => !['fulfilled', 'cancelled'].includes(r.status)).length;
   const awaitingTransfer = snapshot.allocations?.filter(a => a.status === 'approved').length ?? 0;
+  function toggleTheme() {
+    const next = !herbertGreen;
+    setHerbertGreen(next);
+    try {
+      window.localStorage.setItem(themePreferenceKey, String(next));
+    } catch {
+      // The theme still works for the current page when storage is unavailable.
+    }
+  }
   const nav = <nav aria-label="Workspace navigation">{visibleAreas.map(a => <button key={a.id} type="button"
     aria-current={effectiveArea === a.id ? 'page' : undefined} onClick={() => setArea(a.id)}>
     <Glyph name={a.icon} /><span>{a.id === 'requests' && !admin ? 'My requests' : a.label}</span>
     {a.id === 'requests' && pending > 0 && <small>{pending}</small>}
     {a.id === 'transfer' && awaitingTransfer > 0 && <small>{awaitingTransfer}</small>}
   </button>)}</nav>;
-  return <div className="work-shell work-shell--desk">
+  return <div className={`work-shell work-shell--desk${herbertGreen ? ' work-shell--herbert' : ''}`}>
     <header className="work-app-header"><div className="work-brand"><img src={logoUrl} alt="AIS" /><span className="work-brand-divider" /><div><strong>Allocation desk</strong><span>Ticket management</span></div></div>
-      <div className="work-header-tools"><button className={`work-refresh ${refreshState === 'refreshing' ? 'is-refreshing' : refreshState === 'updated' ? 'is-updated' : ''}`} disabled={busy || refreshState === 'refreshing'} aria-busy={refreshState === 'refreshing'} onClick={async () => {
+      <div className="work-header-tools">
+        <button type="button" className="work-theme-toggle" aria-label="Herbert Green theme" aria-pressed={herbertGreen} onClick={toggleTheme}>Herbert Green</button>
+        <button className={`work-refresh ${refreshState === 'refreshing' ? 'is-refreshing' : refreshState === 'updated' ? 'is-updated' : ''}`} disabled={busy || refreshState === 'refreshing'} aria-busy={refreshState === 'refreshing'} onClick={async () => {
         setRefreshState('refreshing');
         setRefreshState(await onRefresh() ? 'updated' : 'idle');
       }}><Glyph name={refreshState === 'updated' ? 'check' : 'refresh'} size={16} /><span aria-live="polite" aria-atomic="true">{refreshState === 'refreshing' ? 'Refreshing…' : refreshState === 'updated' ? 'Updated' : live ? 'Refresh data' : 'Reset demo'}</span></button><div className="work-user"><strong>{personName(snapshot.persona.name)}</strong><span>{snapshot.persona.email}</span></div></div>
